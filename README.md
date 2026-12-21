@@ -2,6 +2,8 @@
 
 ![Sherlock GPU and CPU allocation and queue, last 7 days](https://raw.githubusercontent.com/chansigit/sherlock-pulse/data/recent.svg)
 
+Raw data: [view the table](https://github.com/chansigit/sherlock-pulse/blob/data/busy.csv) or [download the CSV](https://raw.githubusercontent.com/chansigit/sherlock-pulse/data/busy.csv). Times in the CSV are UTC; the chart uses Pacific time.
+
 An unofficial busy index for Stanford's [Sherlock](https://www.sherlock.stanford.edu/) cluster. Not affiliated with Stanford Research Computing.
 
 - `cluster-busy`: command-line snapshot of CPU/GPU allocation, usable GPUs and queue pressure
