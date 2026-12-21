@@ -9,6 +9,7 @@ A busy index for Stanford's [Sherlock](https://www.sherlock.stanford.edu/) clust
 - `cluster-busy`: command-line snapshot of CPU/GPU allocation, usable GPUs and queue pressure
 - `publish.sh`: the one entry point; takes a sample, redraws the chart above and pushes both to GitHub
 - `collect.py`, `plot.py`: the steps it runs
+- `start.sh`, `stop.sh`, `status.sh`: control the 15-minute schedule
 - `docs/`: static page that plots the history
 
 The **Busy Index** is the share of available GPUs allocated to jobs, from 0 to 100.
@@ -45,7 +46,16 @@ GPU allocation
 
 ## Collecting history
 
-`publish.sh` takes a sample, redraws the 7-day chart (`plot.py`) and pushes both to the `data` branch. `scrontab.example` runs it every 15 minutes in Sherlock's `service` partition (1 core, 512 MB, a few seconds per run).
+`publish.sh` takes a sample, redraws the 7-day chart (`plot.py`) and pushes both to the `data` branch.
+
+```bash
+bash publish.sh   # one sample now
+bash start.sh     # every 15 minutes from now on
+bash status.sh    # schedule, next run, newest sample, GitHub sync
+bash stop.sh      # end the schedule, keep the data
+```
+
+The schedule uses `scrontab` in Sherlock's `service` partition (1 core, 512 MB, a few seconds per run).
 Jobs can start late, so samples and commits carry the time the data was actually collected, not the scheduled time.
 Runs may overlap: a manual `publish.sh` next to the scheduled one simply adds another sample, and the two take turns publishing.
 First-time setup, from the repository root:

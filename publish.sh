@@ -3,6 +3,7 @@
 # data/ must be its own git repository on branch `data` with an `origin` remote.
 # The branch is one commit, amended each time and dated with the actual sample time, so the repo does not grow.
 set -euo pipefail
+export HOME=~ GIT_TERMINAL_PROMPT=0  # scheduled jobs start without HOME, which git needs to find its login
 cd "$(dirname "$(readlink -f "$0")")"
 [ -d data/.git ] || { echo "data/ is not a git repository; not publishing" >&2; exit 1; }
 # Runs may overlap (scheduled + manual, any node): every run records its own sample, then they take turns publishing.
