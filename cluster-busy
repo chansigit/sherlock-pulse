@@ -1,0 +1,214 @@
+#!/usr/bin/python3
+"""Sherlock 繁忙情况快照：scontrol、sinfo、squeue 各查一次（并行），不轮询。
+用法: cluster-busy [--json | --test]"""
+import argparse, json, re, subprocess, sys, time, unicodedata
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+
+Q = [200, 160, 20]  # squeue 列宽: Partition, tres-alloc, Reason
+MIN_MEM = 8000  # MB; 剩余内存低于此值的节点，空闲卡视为用不上
+BAD = re.compile("DRAIN|DOWN|NOT_RESPONDING|FAIL|MAINT|REBOOT|INVALID|RESERVED|UNKNOWN|POWER")
+
+
+def tres(s):
+    return dict(x.split("=", 1) for x in s.split(",") if "=" in x)
+
+
+def run(*cmd):
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=120)
+    if p.returncode or p.stderr.strip():
+        sys.exit("%s 失败: %s" % (cmd[0], p.stderr.strip()))
+    return p.stdout.splitlines()
+
+
+def cut(line, widths):
+    out, i = [], 0
+    for w in widths:
+        out.append(line[i:i + w].strip())
+        i += w
+    return out
+
+
+def nodes(lines):
+    d = {}
+    for line in lines:
+        f = dict(re.findall(r"(\w+)=(\S*)", line))
+        if "Partitions" not in f:
+            continue
+        a = int(f["CPUAlloc"])
+        i = int(f["CPUTot"]) - a
+        total = int(tres(f["CfgTRES"]).get("gres/gpu", 0))
+        free = total - int(tres(f["AllocTRES"]).get("gres/gpu", 0))
+        sku = re.search(r"GPU_SKU:([^,]+)", f["ActiveFeatures"])
+        d[f["NodeName"]] = dict(
+            parts=set(f["Partitions"].split(",")), bad=bool(BAD.search(f["State"])), alloc=a, idle=i, gpu=total,
+            free=free, ok=free if i and int(f["RealMemory"]) - int(f["AllocMem"]) >= MIN_MEM else 0,
+            sku=sku.group(1) if sku else "未知")
+    return d
+
+
+def pending(lines):
+    """分区 -> [核, 卡]；多分区作业在每个分区各计一次；跳过依赖/挂起的作业
+    ALLCPU / ALLGPU = 全集群不要卡 / 要卡的作业，每个作业只计一次"""
+    d = defaultdict(lambda: [0, 0])
+    for line in lines:
+        parts, tres_s, reason = cut(line, Q)
+        if re.match(r"Dependency|JobHeld|BeginTime", reason):
+            continue
+        t = tres(tres_s)
+        cpu, gpu = int(t.get("cpu", 0)), int(t.get("gres/gpu", 0))
+        for p in parts.split(",") + ["ALLGPU" if gpu else "ALLCPU"]:
+            d[p][0] += cpu
+            d[p][1] += gpu
+    return d
+
+
+def pct(a, b):
+    return "%.0f%%" % (100.0 * a / b) if b else "-"
+
+
+def wid(s):
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
+
+
+BAR = 40  # 条形图宽度（字符）
+STYLE = [("█", "31"), ("▒", "33"), ("░", "32")]  # 已分配 / 空闲但用不上 / 可用
+
+
+def paint(s, color):
+    return "\033[%sm%s\033[0m" % (color, s) if s and sys.stdout.isatty() else s
+
+
+def split(vals, width=BAR):
+    """按比例分格子，总和恒为 width；非零值至少占 1 格，误差由最大项吸收"""
+    total = sum(vals)
+    if not total:
+        return [0] * len(vals)
+    out = [max(1, int(round(1.0 * width * v / total))) if v else 0 for v in vals]
+    out[vals.index(max(vals))] += width - sum(out)
+    return out
+
+
+def chart(title, rows):
+    """rows: [(名称, 条形字符串, 说明)]"""
+    print(title)
+    w = max(wid(r[0]) for r in rows)
+    for name, bar, note in rows:
+        print("  %s%s │%s│ %s" % (name, " " * (w - wid(name)), bar, note))
+    print()
+
+
+def stacked(name, total, free, ok, unit):
+    bar = "".join(paint(c * n, col) for (c, col), n in zip(STYLE, split([total - free, free - ok, ok])))
+    return name, bar or " " * BAR, "%4s 已分配，可用 %d / %d %s" % (pct(total - free, total), ok, total, unit)
+
+
+def pressure(rows):
+    """rows: [(名称, 排队, 总量)]，条长与 排队÷总量 成正比"""
+    rows = [(n, 1.0 * q / t) for n, q, t in rows if t]
+    top = max([r for _, r in rows] + [1.0])
+    out = []
+    for n, r in rows:
+        k = max(1, int(round(BAR * r / top))) if r else 0
+        out.append((n, paint("█" * k, "36") + " " * (BAR - k), "%.1f 倍" % r))
+    return out
+
+
+C_KEYS = ["name", "nodes", "nodes_unavailable", "total", "free", None, "queued"]
+G_KEYS = ["name", "nodes", "nodes_unavailable", "total", "free", "usable", None, "queued"]
+
+
+def records(keys, rows):
+    """表格行 -> dict；百分比字符串换成 0-1 的 alloc_ratio，总量为 0 时是 null"""
+    out = []
+    for r in rows:
+        d = {k: v for k, v in zip(keys, r) if k}
+        d["alloc_ratio"] = round(1 - 1.0 * d["free"] / d["total"], 4) if d["total"] else None
+        out.append(d)
+    return out
+
+
+def table(head, rows):
+    rows = [head] + [[str(c) for c in r] for r in rows]
+    ws = [max(wid(r[i]) for r in rows) for i in range(len(head))]
+    for r in rows:
+        print("  ".join(c + " " * (w - wid(c)) if i == 0 else " " * (w - wid(c)) + c
+                        for i, (c, w) in enumerate(zip(r, ws))))
+    print()
+
+
+def main(as_json=False):
+    cmds = [("scontrol", "-a", "show", "node", "-o"),
+            ("sinfo", "-h", "-o", "%R"),  # 不带 -a = 我能看到的分区
+            ("squeue", "-a", "-h", "-r", "-t", "PD", "-O", "Partition:%d,tres-alloc:%d,Reason:%d" % tuple(Q))]
+    with ThreadPoolExecutor(3) as ex:
+        node_l, parts, queue_l = ex.map(lambda c: run(*c), cmds)
+    alln, pend, parts = nodes(node_l), pending(queue_l), sorted(set(parts))
+
+    def cpu(name, ns, q="-"):
+        up = [n for n in ns if not n["bad"]]
+        a, i = sum(n["alloc"] for n in up), sum(n["idle"] for n in up)
+        return [name, len(ns), len(ns) - len(up), a + i, i, pct(a, a + i), q]
+
+    def gpu(name, ns, q="-"):
+        ns = [n for n in ns if n["gpu"]]
+        up = [n for n in ns if not n["bad"]]
+        t, f = sum(n["gpu"] for n in up), sum(n["free"] for n in up)
+        return [name, len(ns), len(ns) - len(up), t, f, sum(n["ok"] for n in up), pct(t - f, t), q]
+
+    inp = lambda p: [n for n in alln.values() if p in n["parts"]]
+    c_rows = [cpu("全集群 CPU 节点", [n for n in alln.values() if not n["gpu"]], pend["ALLCPU"][0]),
+              cpu("全集群 GPU 节点", [n for n in alln.values() if n["gpu"]], pend["ALLGPU"][0])]
+    c_rows += [cpu(p, inp(p), pend[p][0]) for p in parts]
+    g_rows = [gpu("全集群", list(alln.values()), pend["ALLGPU"][1])]
+    g_rows += [gpu(p, inp(p), pend[p][1]) for p in parts if any(n["gpu"] for n in inp(p))]
+    g = [n for n in inp("gpu") if n["gpu"]]
+    m_rows = [gpu(k, [n for n in g if n["sku"] == k])[:-1] for k in sorted({n["sku"] for n in g})]
+
+    if as_json:
+        c, g = records(C_KEYS, c_rows), records(G_KEYS, g_rows)
+        c[0]["name"], c[1]["name"], g[0]["name"] = "cpu_nodes", "gpu_nodes", "all"
+        print(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                          "cpu_cores": {"cluster": c[:2], "partitions": c[2:]},
+                          "gpus": {"cluster": g[0], "partitions": g[1:], "gpu_partition_models": records(G_KEYS, m_rows)}},
+                         ensure_ascii=False, indent=2))
+        return
+
+    table(["CPU 核", "节点", "不可用", "总核", "空闲", "分配率", "排队核"], c_rows)
+    table(["GPU 卡", "节点", "不可用", "总卡", "空闲", "真正可用", "分配率", "排队卡"], g_rows)
+    table(["gpu 分区型号", "节点", "不可用", "总卡", "空闲", "真正可用", "分配率"], m_rows)
+
+    print("图例: " + "  ".join(paint(c * 2, col) + " " + t for (c, col), t in zip(STYLE, ["已分配", "空闲但用不上", "可用"])) + "\n")
+    chart("CPU 核分配", [stacked(r[0], r[3], r[4], r[4], "核") for r in c_rows])
+    chart("GPU 卡分配", [stacked(r[0], r[3], r[4], r[5], "卡") for r in g_rows])
+    chart("gpu 分区各型号", [stacked(r[0], r[3], r[4], r[5], "卡") for r in sorted(m_rows, key=lambda r: -r[5])])
+    chart("排队压力（排队量 ÷ 总量）", pressure([("CPU " + r[0], r[6], r[3]) for r in c_rows]
+                                         + [("GPU " + r[0], r[7], r[3]) for r in g_rows]))
+
+
+def test():
+    assert BAD.search("MIXED+DRAIN+REBOOT_REQUESTED") and not BAD.search("MIXED+COMPLETING+PLANNED")
+    r = lambda a: ("NodeName=n1 CPUAlloc=%d CPUTot=20 ActiveFeatures=A,GPU_SKU:X,B OS=Linux 3 #1 SMP RealMemory=64000 "
+                   "AllocMem=1000 State=MIXED Partitions=gpu,owners CfgTRES=cpu=20,gres/gpu=4 AllocTRES=cpu=1,gres/gpu=1" % a)
+    n = nodes([r(20)])["n1"]
+    assert n["parts"] == {"gpu", "owners"} and (n["gpu"], n["free"], n["ok"], n["sku"]) == (4, 3, 0, "X")
+    assert nodes([r(10)])["n1"]["ok"] == 3
+    assert nodes([r(0).replace("cpu=1,gres/gpu=1", "")])["n1"]["free"] == 4
+    q = lambda *v: "".join(x.ljust(w) for x, w in zip(v, Q))
+    d = pending([q("gpu,owners", "cpu=4,gres/gpu=2", "Priority"), q("gpu", "cpu=9", "Dependency"), q("normal", "cpu=3", "None")])
+    assert d["gpu"] == d["owners"] == d["ALLGPU"] == [4, 2] and d["ALLCPU"] == [3, 0]
+    assert split([0, 0, 0]) == [0, 0, 0] and split([1, 0, 63]) == [1, 0, 39]
+    assert split([999, 1, 1]) == [38, 1, 1] and sum(split([1, 1, 1])) == BAR
+    assert [r[1].count("█") for r in pressure([("a", 10, 1), ("b", 1, 1000), ("c", 0, 5), ("d", 1, 0)])] == [40, 1, 0]
+    assert records(G_KEYS, [["x", 2, 1, 4, 1, 0, "75%"]]) == [dict(
+        name="x", nodes=2, nodes_unavailable=1, total=4, free=1, usable=0, alloc_ratio=0.75)]
+    assert records(C_KEYS, [["x", 1, 1, 0, 0, "-", 5]])[0]["alloc_ratio"] is None
+    print("ok")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Sherlock 繁忙情况快照")
+    ap.add_argument("--json", action="store_true", help="输出 JSON，不打印表格和图")
+    ap.add_argument("--test", action="store_true", help="运行自测，不查询 Slurm")
+    a = ap.parse_args()
+    test() if a.test else main(a.json)
