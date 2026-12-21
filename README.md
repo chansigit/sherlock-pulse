@@ -4,7 +4,7 @@
 
 Raw data: [view the table](https://github.com/chansigit/sherlock-pulse/blob/data/busy.csv) or [download the CSV](https://raw.githubusercontent.com/chansigit/sherlock-pulse/data/busy.csv). Times in the CSV are UTC; the chart uses Pacific time.
 
-An unofficial busy index for Stanford's [Sherlock](https://www.sherlock.stanford.edu/) cluster. Not affiliated with Stanford Research Computing.
+A busy index for Stanford's [Sherlock](https://www.sherlock.stanford.edu/) cluster.
 
 - `cluster-busy`: command-line snapshot of CPU/GPU allocation, usable GPUs and queue pressure
 - `publish.sh`: the one entry point; takes a sample, redraws the chart above and pushes both to GitHub
@@ -38,8 +38,8 @@ GPU allocation
 
 ## What the numbers mean
 
-- **Allocation (`alloc_ratio`)**: resources held by jobs ÷ total. It is not utilization: an allocated GPU may be idle.
-- **Usable GPUs (`usable`)**: free GPUs on nodes that still have at least one free core and 8 GB of unallocated memory. You may still have to queue for them.
+- **Allocation (`alloc_ratio`)**: resources held by jobs ÷ total.
+- **Usable GPUs (`usable`)**: free GPUs on nodes that still have at least one free core and 8 GB of unallocated memory.
 - **Unavailable nodes (`nodes_unavailable`)**: drained, down, rebooting, reserved, etc. Excluded from totals.
 - **Queued (`queued`)**: cores/GPUs requested by pending jobs, with array tasks expanded. Held, dependency-blocked and not-yet-eligible jobs are skipped. Cluster rows count each job once; a job submitted to several partitions counts in each of them, so partition rows do not add up.
 
@@ -67,9 +67,9 @@ python3 plot.py --test
 node test.js
 ```
 
-## Please be gentle with the scheduler
+## Scheduler load
 
-Each run makes one `scontrol`, one `sinfo` and one `squeue` call. Do not put it in `watch` or a loop; leave at least 60 seconds between runs.
+Each run makes one `scontrol`, one `sinfo` and one `squeue` call. Leave at least 60 seconds between runs.
 
 ## Other Slurm clusters
 

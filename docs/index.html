@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sherlock Pulse</title>
-<meta name="description" content="An unofficial busy index for Stanford's Sherlock cluster">
+<meta name="description" content="A busy index for Stanford's Sherlock cluster">
 <style>
 :root{color-scheme:light dark;--page:#f9f9f9;--card:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--s1:#257de0;--s2:#f47230;--s3:#00b894}
 @media(prefers-color-scheme:dark){:root{--page:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--s1:#338ced;--s2:#e76624;--s3:#00a888}}
@@ -32,7 +32,7 @@ a{color:inherit}[hidden]{display:none!important}
 </head>
 <body>
 <main>
-<header><h1>Sherlock Pulse</h1><p class="sub">An unofficial busy index for Stanford's Sherlock cluster</p></header>
+<header><h1>Sherlock Pulse</h1><p class="sub">A busy index for Stanford's Sherlock cluster</p></header>
 <p id="msg" class="card" role="status">Loading data…</p>
 <p id="stale" class="card" hidden></p>
 <div id="app" hidden>
@@ -41,8 +41,8 @@ a{color:inherit}[hidden]{display:none!important}
 <div id="charts"></div>
 <details class="card"><summary>Data table (latest 96 samples in range)</summary><div class="scroll"><table id="table"></table></div></details>
 </div>
-<footer><p>Busy Index = share of available GPUs allocated to jobs. Allocated does not mean fully utilized. Usable GPUs sit on nodes with at least one free core and 8 GB of unallocated memory. Gaps are missing samples. Times are in your local time zone.</p>
-<p>Not affiliated with Stanford Research Computing. <a href="https://github.com/chansigit/sherlock-pulse">Source and method</a></p></footer>
+<footer><p>Busy Index = share of available GPUs allocated to jobs. Usable GPUs sit on nodes with at least one free core and 8 GB of unallocated memory. Gaps are missing samples. Times are in your local time zone.</p>
+<p><a href="https://github.com/chansigit/sherlock-pulse">Source and method</a></p></footer>
 </main>
 <script src="app.js"></script>
 </body>

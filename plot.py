@@ -133,7 +133,7 @@ def render(rows):
 
     notes = ["Usable GPUs: free GPUs on nodes that also have a free CPU core and at least 8 GB of free memory."]
     if queue[0] is not None:
-        notes.insert(0, "Queue: %s means waiting jobs request %s times all GPUs in service, busy ones included. It is not a wait time." % (times(queue[0]), times(queue[0])[:-1]))
+        notes.insert(0, "Queue: %s means waiting jobs request %s times all GPUs in service, busy ones included." % (times(queue[0]), times(queue[0])[:-1]))
     o += [text(28, H - 34 + 17 * i, n, 11) for i, n in enumerate(notes)]
 
     areas, lines = [], []  # areas go underneath every line
