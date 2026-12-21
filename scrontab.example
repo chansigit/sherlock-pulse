@@ -7,4 +7,4 @@
 #SCRON --dependency=singleton
 #SCRON --open-mode=append
 #SCRON -o /path/to/sherlock-pulse/data/collect.log
-*/30 * * * * /usr/bin/python3 /path/to/sherlock-pulse/collect.py
+*/15 * * * * /bin/bash /path/to/sherlock-pulse/publish.sh

@@ -40,14 +40,17 @@ GPU allocation
 
 ## Collecting history
 
-`scrontab.example` runs `collect.py` every 30 minutes in Sherlock's `service` partition (1 core, 512 MB, a few seconds per run).
-Samples stay in the git-ignored `data/` directory. Nothing is published automatically.
+`publish.sh` takes a sample, redraws the 7-day chart (`plot.py`) and pushes both to the `data` branch. `scrontab.example` runs it every 15 minutes in Sherlock's `service` partition (1 core, 512 MB, a few seconds per run).
+Jobs can start late, so samples and commits carry the time the data was actually collected, not the scheduled time.
+Runs may overlap: a manual `publish.sh` next to the scheduled one simply adds another sample, and the two take turns publishing.
+To collect without publishing, run `collect.py` and `plot.py` yourself; their output stays in the git-ignored `data/` directory.
 On GitHub Pages, the page reads `busy.csv` from this repository's `data` branch; until that exists it shows "No data available yet."
 
 ## Tests
 
 ```bash
 ./cluster-busy --test
+python3 plot.py --test
 node test.js
 ```
 

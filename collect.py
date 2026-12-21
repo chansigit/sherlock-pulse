@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Append one row of cluster totals to data/busy.csv. Run it from scrontab (see scrontab.example)."""
-import csv, json, os, subprocess, sys, time
+import csv, fcntl, json, os, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "data", "busy.csv")
@@ -18,14 +18,14 @@ def row(snap, now):
 
 def append(path, values):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    new = not os.path.exists(path) or os.path.getsize(path) == 0
-    if not new:
-        with open(path) as f:
-            if f.readline().strip().split(",") != FIELDS:
-                sys.exit("unexpected header in %s, not appending" % path)
-    with open(path, "a", newline="") as f:
+    with open(path, "a+", newline="") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)  # waits for another collector; released on close
+        f.seek(0)
+        head = f.readline().strip()
+        if head and head.split(",") != FIELDS:
+            sys.exit("unexpected header in %s, not appending" % path)
         w = csv.writer(f, lineterminator="\n")
-        if new:
+        if not head:
             w.writerow(FIELDS)
         w.writerow(values)
 
