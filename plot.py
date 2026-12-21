@@ -14,16 +14,21 @@ time.tzset()
 
 def load(path):
     """-> [(epoch, [gpu, cpu] allocation %, [gpu, cpu] queued / total, usable GPUs)]"""
-    out = []
     with open(path) as f:
-        for r in csv.DictReader(f):
-            ratio = lambda p, k: float(r[p + "_" + k]) / int(r[p + "_total"]) if int(r[p + "_total"]) else None
-            try:
-                free, queue = [[ratio(p, k) for _, p, _ in SERIES] for k in ("free", "queued")]
-                out.append((calendar.timegm(time.strptime(r["time"], "%Y-%m-%dT%H:%M:%SZ")),
-                            [None if v is None else 100 * (1 - v) for v in free], queue, int(r["gpu_usable"])))
-            except (TypeError, ValueError):
-                print("skipping malformed row: %s" % r["time"], file=sys.stderr)
+        head, *lines = f.read().splitlines()
+    # parse only the plotted week: ISO times sort as text, so older rows are dropped without parsing them
+    newest = max(l[:20] for l in lines if l[19:21] == "Z,")
+    since = calendar.timegm(time.strptime(newest, "%Y-%m-%dT%H:%M:%SZ")) - 7 * DAY
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(since))
+    out = []
+    for r in csv.DictReader([head] + [l for l in lines if l[:20] >= since]):
+        ratio = lambda p, k: float(r[p + "_" + k]) / int(r[p + "_total"]) if int(r[p + "_total"]) else None
+        try:
+            free, queue = [[ratio(p, k) for _, p, _ in SERIES] for k in ("free", "queued")]
+            out.append((calendar.timegm(time.strptime(r["time"], "%Y-%m-%dT%H:%M:%SZ")),
+                        [None if v is None else 100 * (1 - v) for v in free], queue, int(r["gpu_usable"])))
+        except (TypeError, ValueError):
+            print("skipping malformed row: %s" % r["time"], file=sys.stderr)
     return sorted(out, key=lambda r: r[0])
 
 

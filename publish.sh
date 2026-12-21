@@ -24,4 +24,4 @@ t=$(tail -n 1 busy.csv | cut -d, -f1)
 git add busy.csv recent.svg
 GIT_COMMITTER_DATE="$t" git commit -q "${amend[@]+"${amend[@]}"}" --date="$t" -m "Sample at $t"
 git push -q --force-with-lease origin HEAD:data
-git gc -q --prune=now
+git -c gc.auto=200 -c gc.autoDetach=false gc -q --auto --prune=now  # only every 50 runs or so
