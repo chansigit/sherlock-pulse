@@ -1,9 +1,12 @@
 # Sherlock Pulse
 
+![Sherlock GPU and CPU allocation and queue, last 7 days](https://raw.githubusercontent.com/chansigit/sherlock-pulse/data/recent.svg)
+
 An unofficial busy index for Stanford's [Sherlock](https://www.sherlock.stanford.edu/) cluster. Not affiliated with Stanford Research Computing.
 
 - `cluster-busy`: command-line snapshot of CPU/GPU allocation, usable GPUs and queue pressure
-- `collect.py`: appends one row of cluster-wide totals to `data/busy.csv`
+- `publish.sh`: the one entry point; takes a sample, redraws the chart above and pushes both to GitHub
+- `collect.py`, `plot.py`: the steps it runs
 - `docs/`: static page that plots the history
 
 The **Busy Index** is the share of available GPUs allocated to jobs, from 0 to 100.
@@ -43,6 +46,14 @@ GPU allocation
 `publish.sh` takes a sample, redraws the 7-day chart (`plot.py`) and pushes both to the `data` branch. `scrontab.example` runs it every 15 minutes in Sherlock's `service` partition (1 core, 512 MB, a few seconds per run).
 Jobs can start late, so samples and commits carry the time the data was actually collected, not the scheduled time.
 Runs may overlap: a manual `publish.sh` next to the scheduled one simply adds another sample, and the two take turns publishing.
+First-time setup, from the repository root:
+
+```bash
+git init -b data data
+git -C data remote add origin <your repository URL>
+git -C data config core.logAllRefUpdates false
+```
+
 To collect without publishing, run `collect.py` and `plot.py` yourself; their output stays in the git-ignored `data/` directory.
 On GitHub Pages, the page reads `busy.csv` from this repository's `data` branch; until that exists it shows "No data available yet."
 
