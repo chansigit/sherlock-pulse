@@ -1,0 +1,10 @@
+# Install with `scrontab -e`. Replace /path/to with an absolute path; variables may not expand here.
+#SCRON -p service
+#SCRON -c 1
+#SCRON --mem=512M
+#SCRON -t 00:05:00
+#SCRON --job-name=sherlock-pulse
+#SCRON --dependency=singleton
+#SCRON --open-mode=append
+#SCRON -o /path/to/sherlock-pulse/data/collect.log
+*/30 * * * * /usr/bin/python3 /path/to/sherlock-pulse/collect.py

@@ -1,12 +1,12 @@
 #!/usr/bin/python3
-"""Sherlock 繁忙情况快照：scontrol、sinfo、squeue 各查一次（并行），不轮询。
-用法: cluster-busy [--json | --test]"""
+"""One-shot snapshot of how busy Sherlock is: one scontrol, sinfo and squeue call each, no polling.
+Usage: cluster-busy [--json | --test]"""
 import argparse, json, re, subprocess, sys, time, unicodedata
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
-Q = [200, 160, 20]  # squeue 列宽: Partition, tres-alloc, Reason
-MIN_MEM = 8000  # MB; 剩余内存低于此值的节点，空闲卡视为用不上
+Q = [200, 160, 20]  # squeue column widths: Partition, tres-alloc, Reason
+MIN_MEM = 8000  # MB; free GPUs on nodes with less unallocated memory count as unusable
 BAD = re.compile("DRAIN|DOWN|NOT_RESPONDING|FAIL|MAINT|REBOOT|INVALID|RESERVED|UNKNOWN|POWER")
 
 
@@ -17,7 +17,7 @@ def tres(s):
 def run(*cmd):
     p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=120)
     if p.returncode or p.stderr.strip():
-        sys.exit("%s 失败: %s" % (cmd[0], p.stderr.strip()))
+        sys.exit("%s failed: %s" % (cmd[0], p.stderr.strip()))
     return p.stdout.splitlines()
 
 
@@ -43,13 +43,13 @@ def nodes(lines):
         d[f["NodeName"]] = dict(
             parts=set(f["Partitions"].split(",")), bad=bool(BAD.search(f["State"])), alloc=a, idle=i, gpu=total,
             free=free, ok=free if i and int(f["RealMemory"]) - int(f["AllocMem"]) >= MIN_MEM else 0,
-            sku=sku.group(1) if sku else "未知")
+            sku=sku.group(1) if sku else "unknown")
     return d
 
 
 def pending(lines):
-    """分区 -> [核, 卡]；多分区作业在每个分区各计一次；跳过依赖/挂起的作业
-    ALLCPU / ALLGPU = 全集群不要卡 / 要卡的作业，每个作业只计一次"""
+    """partition -> [cores, GPUs]; multi-partition jobs count in each; dependent/held jobs are skipped
+    ALLCPU / ALLGPU = cluster-wide jobs without / with GPUs, each job counted once"""
     d = defaultdict(lambda: [0, 0])
     for line in lines:
         parts, tres_s, reason = cut(line, Q)
@@ -71,8 +71,8 @@ def wid(s):
     return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
 
 
-BAR = 40  # 条形图宽度（字符）
-STYLE = [("█", "31"), ("▒", "33"), ("░", "32")]  # 已分配 / 空闲但用不上 / 可用
+BAR = 40  # bar width in characters
+STYLE = [("█", "31"), ("▒", "33"), ("░", "32")]  # allocated / free but unusable / usable
 
 
 def paint(s, color):
@@ -80,7 +80,7 @@ def paint(s, color):
 
 
 def split(vals, width=BAR):
-    """按比例分格子，总和恒为 width；非零值至少占 1 格，误差由最大项吸收"""
+    """Split width proportionally; nonzero values get at least 1 cell, the largest absorbs rounding"""
     total = sum(vals)
     if not total:
         return [0] * len(vals)
@@ -90,7 +90,7 @@ def split(vals, width=BAR):
 
 
 def chart(title, rows):
-    """rows: [(名称, 条形字符串, 说明)]"""
+    """rows: [(name, bar string, note)]"""
     print(title)
     w = max(wid(r[0]) for r in rows)
     for name, bar, note in rows:
@@ -100,17 +100,17 @@ def chart(title, rows):
 
 def stacked(name, total, free, ok, unit):
     bar = "".join(paint(c * n, col) for (c, col), n in zip(STYLE, split([total - free, free - ok, ok])))
-    return name, bar or " " * BAR, "%4s 已分配，可用 %d / %d %s" % (pct(total - free, total), ok, total, unit)
+    return name, bar or " " * BAR, "%4s allocated, %d / %d %s usable" % (pct(total - free, total), ok, total, unit)
 
 
 def pressure(rows):
-    """rows: [(名称, 排队, 总量)]，条长与 排队÷总量 成正比"""
+    """rows: [(name, queued, total)]; bar length is proportional to queued / total"""
     rows = [(n, 1.0 * q / t) for n, q, t in rows if t]
     top = max([r for _, r in rows] + [1.0])
     out = []
     for n, r in rows:
         k = max(1, int(round(BAR * r / top))) if r else 0
-        out.append((n, paint("█" * k, "36") + " " * (BAR - k), "%.1f 倍" % r))
+        out.append((n, paint("█" * k, "36") + " " * (BAR - k), "%.1fx" % r))
     return out
 
 
@@ -119,7 +119,7 @@ G_KEYS = ["name", "nodes", "nodes_unavailable", "total", "free", "usable", None,
 
 
 def records(keys, rows):
-    """表格行 -> dict；百分比字符串换成 0-1 的 alloc_ratio，总量为 0 时是 null"""
+    """Table rows -> dicts; the percent string becomes a 0-1 alloc_ratio, null when total is 0"""
     out = []
     for r in rows:
         d = {k: v for k, v in zip(keys, r) if k}
@@ -139,7 +139,7 @@ def table(head, rows):
 
 def main(as_json=False):
     cmds = [("scontrol", "-a", "show", "node", "-o"),
-            ("sinfo", "-h", "-o", "%R"),  # 不带 -a = 我能看到的分区
+            ("sinfo", "-h", "-o", "%R"),  # no -a: only partitions visible to me
             ("squeue", "-a", "-h", "-r", "-t", "PD", "-O", "Partition:%d,tres-alloc:%d,Reason:%d" % tuple(Q))]
     with ThreadPoolExecutor(3) as ex:
         node_l, parts, queue_l = ex.map(lambda c: run(*c), cmds)
@@ -157,10 +157,10 @@ def main(as_json=False):
         return [name, len(ns), len(ns) - len(up), t, f, sum(n["ok"] for n in up), pct(t - f, t), q]
 
     inp = lambda p: [n for n in alln.values() if p in n["parts"]]
-    c_rows = [cpu("全集群 CPU 节点", [n for n in alln.values() if not n["gpu"]], pend["ALLCPU"][0]),
-              cpu("全集群 GPU 节点", [n for n in alln.values() if n["gpu"]], pend["ALLGPU"][0])]
+    c_rows = [cpu("CPU-only nodes", [n for n in alln.values() if not n["gpu"]], pend["ALLCPU"][0]),
+              cpu("GPU nodes", [n for n in alln.values() if n["gpu"]], pend["ALLGPU"][0])]
     c_rows += [cpu(p, inp(p), pend[p][0]) for p in parts]
-    g_rows = [gpu("全集群", list(alln.values()), pend["ALLGPU"][1])]
+    g_rows = [gpu("Whole cluster", list(alln.values()), pend["ALLGPU"][1])]
     g_rows += [gpu(p, inp(p), pend[p][1]) for p in parts if any(n["gpu"] for n in inp(p))]
     g = [n for n in inp("gpu") if n["gpu"]]
     m_rows = [gpu(k, [n for n in g if n["sku"] == k])[:-1] for k in sorted({n["sku"] for n in g})]
@@ -174,15 +174,15 @@ def main(as_json=False):
                          ensure_ascii=False, indent=2))
         return
 
-    table(["CPU 核", "节点", "不可用", "总核", "空闲", "分配率", "排队核"], c_rows)
-    table(["GPU 卡", "节点", "不可用", "总卡", "空闲", "真正可用", "分配率", "排队卡"], g_rows)
-    table(["gpu 分区型号", "节点", "不可用", "总卡", "空闲", "真正可用", "分配率"], m_rows)
+    table(["CPU cores", "Nodes", "Unavail", "Total", "Free", "Alloc", "Queued"], c_rows)
+    table(["GPUs", "Nodes", "Unavail", "Total", "Free", "Usable", "Alloc", "Queued"], g_rows)
+    table(["gpu partition model", "Nodes", "Unavail", "Total", "Free", "Usable", "Alloc"], m_rows)
 
-    print("图例: " + "  ".join(paint(c * 2, col) + " " + t for (c, col), t in zip(STYLE, ["已分配", "空闲但用不上", "可用"])) + "\n")
-    chart("CPU 核分配", [stacked(r[0], r[3], r[4], r[4], "核") for r in c_rows])
-    chart("GPU 卡分配", [stacked(r[0], r[3], r[4], r[5], "卡") for r in g_rows])
-    chart("gpu 分区各型号", [stacked(r[0], r[3], r[4], r[5], "卡") for r in sorted(m_rows, key=lambda r: -r[5])])
-    chart("排队压力（排队量 ÷ 总量）", pressure([("CPU " + r[0], r[6], r[3]) for r in c_rows]
+    print("Legend: " + "  ".join(paint(c * 2, col) + " " + t for (c, col), t in zip(STYLE, ["allocated", "free but unusable", "usable"])) + "\n")
+    chart("CPU core allocation", [stacked(r[0], r[3], r[4], r[4], "cores") for r in c_rows])
+    chart("GPU allocation", [stacked(r[0], r[3], r[4], r[5], "GPUs") for r in g_rows])
+    chart("Models in the gpu partition", [stacked(r[0], r[3], r[4], r[5], "GPUs") for r in sorted(m_rows, key=lambda r: -r[5])])
+    chart("Queue pressure (queued / total)", pressure([("CPU " + r[0], r[6], r[3]) for r in c_rows]
                                          + [("GPU " + r[0], r[7], r[3]) for r in g_rows]))
 
 
@@ -207,8 +207,8 @@ def test():
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Sherlock 繁忙情况快照")
-    ap.add_argument("--json", action="store_true", help="输出 JSON，不打印表格和图")
-    ap.add_argument("--test", action="store_true", help="运行自测，不查询 Slurm")
+    ap = argparse.ArgumentParser(description="One-shot snapshot of how busy Sherlock is")
+    ap.add_argument("--json", action="store_true", help="print JSON instead of tables and charts")
+    ap.add_argument("--test", action="store_true", help="run the self-test without querying Slurm")
     a = ap.parse_args()
     test() if a.test else main(a.json)

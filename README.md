@@ -1,17 +1,20 @@
-# sherlock-busy
+# Sherlock Pulse
 
-`cluster-busy` prints a one-shot snapshot of how busy Stanford's [Sherlock](https://www.sherlock.stanford.edu/) cluster is:
-CPU core and GPU allocation, GPUs you can actually use, and queue pressure, for the whole cluster and for the partitions you can see.
+An unofficial busy index for Stanford's [Sherlock](https://www.sherlock.stanford.edu/) cluster. Not affiliated with Stanford Research Computing.
 
-Single Python file, standard library only (Python 3.6+). Table and chart labels are in Chinese; JSON keys are in English.
-This is an unofficial tool, not affiliated with Stanford Research Computing.
+- `cluster-busy`: command-line snapshot of CPU/GPU allocation, usable GPUs and queue pressure
+- `collect.py`: appends one row of cluster-wide totals to `data/busy.csv`
+- `docs/`: static page that plots the history
+
+The **Busy Index** is the share of available GPUs allocated to jobs, from 0 to 100.
+Python 3.6+ standard library and plain JavaScript; no dependencies.
 
 ## Install
 
 ```bash
-git clone https://github.com/chansigit/sherlock-busy.git
+git clone https://github.com/chansigit/sherlock-pulse.git
 mkdir -p ~/.local/bin
-ln -s "$PWD/sherlock-busy/cluster-busy" ~/.local/bin/cluster-busy   # any directory on your PATH
+ln -s "$PWD/sherlock-pulse/cluster-busy" ~/.local/bin/cluster-busy   # any directory on your PATH
 ```
 
 ## Usage
@@ -19,22 +22,34 @@ ln -s "$PWD/sherlock-busy/cluster-busy" ~/.local/bin/cluster-busy   # any direct
 ```bash
 cluster-busy          # tables + terminal bar charts
 cluster-busy --json   # JSON only
-cluster-busy --test   # self-test, does not query Slurm
 ```
 
 Example chart (illustrative numbers; `█` allocated, `▒` free but unusable, `░` usable):
 
 ```
-GPU 卡分配
-  全集群 │██████████████████████████████████▒▒░░░░│  85% 已分配，可用 100 / 1000 卡
+GPU allocation
+  Whole cluster │██████████████████████████████████▒▒░░░░│  85% allocated, 100 / 1000 GPUs usable
 ```
 
 ## What the numbers mean
 
-- **Allocation (分配率, `alloc_ratio`)**: resources held by jobs ÷ total. It is not utilization: an allocated GPU may be idle.
-- **Usable GPUs (真正可用, `usable`)**: free GPUs on nodes that still have at least one free core and 8 GB of unallocated memory. You may still have to queue for them.
-- **Unavailable nodes (不可用, `nodes_unavailable`)**: drained, down, rebooting, reserved, etc. Excluded from totals.
-- **Queued (排队, `queued`)**: cores/GPUs requested by pending jobs, with array tasks expanded. Held, dependency-blocked and not-yet-eligible jobs are skipped. Cluster rows count each job once; a job submitted to several partitions counts in each of them, so partition rows do not add up.
+- **Allocation (`alloc_ratio`)**: resources held by jobs ÷ total. It is not utilization: an allocated GPU may be idle.
+- **Usable GPUs (`usable`)**: free GPUs on nodes that still have at least one free core and 8 GB of unallocated memory. You may still have to queue for them.
+- **Unavailable nodes (`nodes_unavailable`)**: drained, down, rebooting, reserved, etc. Excluded from totals.
+- **Queued (`queued`)**: cores/GPUs requested by pending jobs, with array tasks expanded. Held, dependency-blocked and not-yet-eligible jobs are skipped. Cluster rows count each job once; a job submitted to several partitions counts in each of them, so partition rows do not add up.
+
+## Collecting history
+
+`scrontab.example` runs `collect.py` every 30 minutes in Sherlock's `service` partition (1 core, 512 MB, a few seconds per run).
+Samples stay in the git-ignored `data/` directory. Nothing is published automatically.
+On GitHub Pages, the page reads `busy.csv` from this repository's `data` branch; until that exists it shows "No data available yet."
+
+## Tests
+
+```bash
+./cluster-busy --test
+node test.js
+```
 
 ## Please be gentle with the scheduler
 
@@ -42,4 +57,4 @@ Each run makes one `scontrol`, one `sinfo` and one `squeue` call. Do not put it 
 
 ## Other Slurm clusters
 
-It relies on Sherlock conventions: `GPU_SKU:` node features, a partition named `gpu`, and `gres/gpu` in TRES. Adjust these elsewhere.
+It relies on Sherlock conventions: `GPU_SKU:` node features, partitions named `gpu` and `normal`, and `gres/gpu` in TRES. Adjust these elsewhere.
