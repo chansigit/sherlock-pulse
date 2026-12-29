@@ -1,5 +1,5 @@
 #!/bin/bash
-# Start (or update) the scheduled job: publish.sh every 15 minutes in the service partition.
+# Start (or update) the scheduled job: publish.sh every 30 minutes in the service partition.
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 [ -d "$here/data/.git" ] || { echo "Run the first-time setup in README.md first." >&2; exit 1; }
@@ -22,8 +22,8 @@ fi
 #SCRON --dependency=singleton
 #SCRON --open-mode=append
 #SCRON -o $here/data/publish.log
-*/15 * * * * PATH=$gitdir:/usr/bin:/bin /bin/bash $here/publish.sh
+*/30 * * * * PATH=$gitdir:/usr/bin:/bin /bin/bash $here/publish.sh
 # END sherlock-pulse
 END
 } | scrontab -
-echo "Started: one sample every 15 minutes. Check with status.sh, end with stop.sh."
+echo "Started: one sample every 30 minutes. Check with status.sh, end with stop.sh."

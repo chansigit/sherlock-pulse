@@ -1,5 +1,5 @@
 "use strict";
-const HOUR = 3600e3, GAP = 45 * 60e3, STALE = 2 * HOUR; // samples are 15 minutes apart, plus queue delay
+const HOUR = 3600e3, GAP = 75 * 60e3, STALE = 2 * HOUR; // samples are 30 minutes apart, plus queue delay
 const RANGES = [["24 hours", 24 * HOUR], ["7 days", 168 * HOUR], ["30 days", 720 * HOUR], ["All", Infinity]];
 const alloc = p => r => r[p + "_total"] ? 100 * (1 - r[p + "_free"] / r[p + "_total"]) : null;
 const pressure = p => r => r[p + "_total"] ? r[p + "_queued"] / r[p + "_total"] : null;

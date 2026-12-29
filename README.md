@@ -9,7 +9,7 @@ A busy index for Stanford's [Sherlock](https://www.sherlock.stanford.edu/) clust
 - `cluster-busy`: command-line snapshot of CPU/GPU allocation, usable GPUs and queue pressure
 - `publish.sh`: the one entry point; takes a sample, redraws the chart above and pushes both to GitHub
 - `collect.py`, `plot.py`: the steps it runs
-- `start.sh`, `stop.sh`, `status.sh`: control the 15-minute schedule
+- `start.sh`, `stop.sh`, `status.sh`: control the 30-minute schedule
 - `docs/`: static page that plots the history
 
 The **Busy Index** is the share of available GPUs allocated to jobs, from 0 to 100.
@@ -50,7 +50,7 @@ GPU allocation
 
 ```bash
 bash publish.sh   # one sample now
-bash start.sh     # every 15 minutes from now on
+bash start.sh     # every 30 minutes from now on
 bash status.sh    # schedule, next run, newest sample, GitHub sync
 bash stop.sh      # end the schedule, keep the data
 ```

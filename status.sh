@@ -5,7 +5,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 if ! table=$(scrontab -l 2>&1) && [[ "$table" != *"no crontab for"* ]]; then echo "Schedule:  unknown ($table)"
 elif ! grep -q '^# BEGIN sherlock-pulse$' <<< "$table"; then echo "Schedule:  stopped"
 elif grep -q '^#DISABLED.*sherlock-pulse' <<< "$table"; then echo "Schedule:  disabled by Slurm (run start.sh to turn it back on)"
-else echo "Schedule:  running, every 15 minutes"; fi
+else echo "Schedule:  running, every 30 minutes"; fi
 
 jobs=$(squeue --me -h -n sherlock-pulse -o "%i %T, start %S (%r)" 2>&1)
 echo "Job:       ${jobs:-none queued}"

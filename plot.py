@@ -4,7 +4,7 @@ Usage: plot.py [IN.csv OUT.svg] | plot.py --test"""
 import calendar, csv, math, os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DAY, GAP = 86400, 45 * 60  # samples are 15 minutes apart, plus queue delay; longer gaps break the line
+DAY, GAP = 86400, 75 * 60  # samples are 30 minutes apart, plus queue delay; longer gaps break the line
 W, H, L, R, TOP, BOTTOM = 860, 516, 56, 56, 218, 432
 SERIES = [("GPU", "gpu", "#00a9c7"), ("CPU", "cpu", "#e24d8b")]  # validated on the dark card
 CARD, INK, DIM, GRID = "#0d1326", "#eef2ff", "#93a0c4", "#232d4d"
